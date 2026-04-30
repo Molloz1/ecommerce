@@ -1,6 +1,6 @@
 
 import { auth } from '@/lib/auth';
-import { Signin } from './Signin' // path to your Better Auth server instance
+import { Signin } from './components/Signin' // path to your Better Auth server instance
 import { headers } from "next/headers";
 import { redirect } from 'next/navigation';
 
