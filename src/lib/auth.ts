@@ -4,6 +4,8 @@ import { db } from "@/db";
 import { magicLink } from "better-auth/plugins";  
 import { Resend } from "resend";
 import * as schema from "@/dbs/schema"
+import { twoFactor } from "better-auth/plugins"
+
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -44,5 +46,9 @@ export const auth = betterAuth({
       },
       expiresIn: 60 * 15, // 15 minutes (optional, default is 5 min)
     }),
+
+       
+        twoFactor() 
+    
   ],
 });
