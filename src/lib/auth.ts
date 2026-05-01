@@ -10,6 +10,13 @@ import { twoFactor } from "better-auth/plugins"
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 export const auth = betterAuth({
+  
+    user: {
+        deleteUser: { 
+            enabled: true
+        } 
+    },
+    
     database: drizzleAdapter(db, {
         provider: "pg", 
         schema
@@ -47,8 +54,10 @@ export const auth = betterAuth({
       expiresIn: 60 * 15, // 15 minutes (optional, default is 5 min)
     }),
 
-       
-        twoFactor() 
-    
+     twoFactor({
+      allowPasswordless: true,  // ← the correct option, not skipPasswordVerification
+      issuer: "e-shope",
+    }),
+
   ],
 });

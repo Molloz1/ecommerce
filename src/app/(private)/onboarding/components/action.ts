@@ -5,7 +5,7 @@ import { auth } from "@/lib/auth"
 import { headers } from "next/headers";
 import { OnboardingState } from "@/types/onboarding"
 import { db } from "@/db"
-import { currency, location, onboardingTable, organization } from "@/dbs/schema/onboarding"
+import { currency, location, onboardingTable, organization } from "@/dbs/schema/onboardingTable"
 import { eq } from "drizzle-orm"
 
 export async function completeOnboarding(data: OnboardingState) {
