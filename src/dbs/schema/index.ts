@@ -7,7 +7,20 @@ export {
   user,
   userRelations,
   verification,
+  twoFactor,
+  twoFactorRelations,
+
 } from "./auth-schema"
+// {6J8s2-arlqv
+// YBwqI-aNL0C
+// Q802A-1uc4e
+// 3vh51-Ru2Pf
+// V3s9E-NdKAL
+// wgn8s-mCzgT
+// FEKTn-ruQnK
+// JfX53-IOv4n
+// iHbUT-szcbl
+// SnSwW-HQyy0}
 
 // ─── Shared helpers & enums ───────────────────────────────────────────────────
 export {

@@ -55,7 +55,7 @@ export const auth = betterAuth({
     }),
 
      twoFactor({
-      allowPasswordless: true,  // ← the correct option, not skipPasswordVerification
+      allowPasswordless: true, 
       issuer: "e-shope",
     }),
 
