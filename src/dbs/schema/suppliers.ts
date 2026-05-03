@@ -5,11 +5,10 @@ import { timestamps } from "./helpers"
 import { product } from "./products"
 import { supplierPayout } from "./payments"
 
-/**
- * suppliers
- * Seller profile. One user can have one supplier profile.
- * Suppliers list products and receive payouts via Stripe Connect.
- */
+// ─── supplier ─────────────────────────────────────────────────────────────────
+// Seller profile. One user → one supplier profile.
+// Created during onboarding when the user selects the "seller" role.
+// Suppliers list products and receive payouts via Stripe Connect.
 export const supplier = p.pgTable("suppliers", {
   id: p.uuid("id").primaryKey().defaultRandom(),
 
@@ -18,28 +17,32 @@ export const supplier = p.pgTable("suppliers", {
     .unique()
     .references(() => user.id, { onDelete: "cascade" }),
 
+  // Public-facing store info
   storeName: p.varchar("store_name", { length: 255 }).notNull(),
   storeDescription: p.text("store_description"),
 
-  // Public-facing rating aggregated from reviews
-  rating: p.doublePrecision("rating").default(0),
-  totalReviews: p.integer("total_reviews").default(0),
+  // Aggregated from product reviews (updated via trigger or background job)
+  rating: p.doublePrecision("rating").default(0).notNull(),
+  totalReviews: p.integer("total_reviews").default(0).notNull(),
 
-  // Stripe Connect account for receiving payouts
+  // Stripe Connect — suppliers receive payouts to their connected account
   stripeAccountId: p.text("stripe_account_id").unique(),
-  stripeAccountStatus: p.text("stripe_account_status").default("pending"), // pending | active | restricted | disabled
+  // pending | active | restricted | disabled
+  stripeAccountStatus: p.text("stripe_account_status").default("pending").notNull(),
 
-  // Business info
+  // Business / legal info
   businessName: p.varchar("business_name", { length: 255 }),
   taxId: p.text("tax_id"),
   country: p.varchar("country", { length: 100 }),
-  currency: p.varchar("currency", { length: 10 }).default("USD"),
+  currency: p.varchar("currency", { length: 10 }).default("USD").notNull(),
 
-  isVerified: p.boolean("is_verified").default(false),
-  isActive: p.boolean("is_active").default(true),
+  isVerified: p.boolean("is_verified").default(false).notNull(),
+  isActive: p.boolean("is_active").default(true).notNull(),
 
   ...timestamps,
 })
+
+// ─── Relations ────────────────────────────────────────────────────────────────
 
 export const supplierRelations = relations(supplier, ({ one, many }) => ({
   user: one(user, {

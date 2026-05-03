@@ -1,5 +1,7 @@
-import { relations } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, index } from "drizzle-orm/pg-core";
+// ─── BetterAuth generated schema — do not modify manually ────────────────────
+// Regenerate with: npx better-auth generate
+import { relations } from "drizzle-orm"
+import { pgTable, text, timestamp, boolean, index } from "drizzle-orm/pg-core"
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -12,7 +14,7 @@ export const user = pgTable("user", {
     .$onUpdate(() => new Date())
     .notNull(),
   twoFactorEnabled: boolean("two_factor_enabled").default(false),
-});
+})
 
 export const session = pgTable(
   "session",
@@ -30,8 +32,8 @@ export const session = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
   },
-  (table) => [index("session_userId_idx").on(table.userId)],
-);
+  (t) => [index("session_user_id_idx").on(t.userId)],
+)
 
 export const account = pgTable(
   "account",
@@ -54,8 +56,8 @@ export const account = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => [index("account_userId_idx").on(table.userId)],
-);
+  (t) => [index("account_user_id_idx").on(t.userId)],
+)
 
 export const verification = pgTable(
   "verification",
@@ -69,8 +71,8 @@ export const verification = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => [index("verification_identifier_idx").on(table.identifier)],
-);
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+)
 
 export const twoFactor = pgTable(
   "two_factor",
@@ -83,35 +85,28 @@ export const twoFactor = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     verified: boolean("verified").default(true),
   },
-  (table) => [
-    index("twoFactor_secret_idx").on(table.secret),
-    index("twoFactor_userId_idx").on(table.userId),
+  (t) => [
+    index("two_factor_secret_idx").on(t.secret),
+    index("two_factor_user_id_idx").on(t.userId),
   ],
-);
+)
+
+// ─── Relations ────────────────────────────────────────────────────────────────
 
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
   twoFactors: many(twoFactor),
-}));
+}))
 
 export const sessionRelations = relations(session, ({ one }) => ({
-  user: one(user, {
-    fields: [session.userId],
-    references: [user.id],
-  }),
-}));
+  user: one(user, { fields: [session.userId], references: [user.id] }),
+}))
 
 export const accountRelations = relations(account, ({ one }) => ({
-  user: one(user, {
-    fields: [account.userId],
-    references: [user.id],
-  }),
-}));
+  user: one(user, { fields: [account.userId], references: [user.id] }),
+}))
 
 export const twoFactorRelations = relations(twoFactor, ({ one }) => ({
-  user: one(user, {
-    fields: [twoFactor.userId],
-    references: [user.id],
-  }),
-}));
+  user: one(user, { fields: [twoFactor.userId], references: [user.id] }),
+}))

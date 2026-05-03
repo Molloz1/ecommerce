@@ -4,41 +4,48 @@ import { timestamps } from "./helpers"
 import { buyer } from "./buyers"
 import { product } from "./products"
 
-/**
- * reviews
- * Buyer reviews on products. Only buyers who have purchased
- * the product should be able to leave a review (enforced at app level).
- */
-export const review = p.pgTable("reviews", {
-  id: p.uuid("id").primaryKey().defaultRandom(),
+// ─── review ───────────────────────────────────────────────────────────────────
+// Buyer reviews on products.
+// The unique index on (buyerId, productId) means one buyer can only review
+// a product once. Whether they have actually purchased it is enforced at
+// the application level via isVerifiedPurchase.
+export const review = p.pgTable(
+  "reviews",
+  {
+    id: p.uuid("id").primaryKey().defaultRandom(),
 
-  buyerId: p.uuid("buyer_id")
-    .notNull()
-    .references(() => buyer.id, { onDelete: "cascade" }),
+    buyerId: p.uuid("buyer_id")
+      .notNull()
+      .references(() => buyer.id, { onDelete: "cascade" }),
 
-  productId: p.uuid("product_id")
-    .notNull()
-    .references(() => product.id, { onDelete: "cascade" }),
+    productId: p.uuid("product_id")
+      .notNull()
+      .references(() => product.id, { onDelete: "cascade" }),
 
-  rating: p.integer("rating").notNull(), // 1–5
-  comment: p.text("comment"),
-  title: p.varchar("title", { length: 255 }),
+    rating: p.integer("rating").notNull(),        // 1–5 stars
+    title: p.varchar("title", { length: 255 }),
+    comment: p.text("comment"),
 
-  // Moderation
-  isVerifiedPurchase: p.boolean("is_verified_purchase").default(false),
-  isVisible: p.boolean("is_visible").default(true),
+    // True when the app has confirmed the buyer purchased this product
+    isVerifiedPurchase: p.boolean("is_verified_purchase").default(false).notNull(),
+    // False = hidden by a moderator
+    isVisible: p.boolean("is_visible").default(true).notNull(),
 
-  // Helpfulness votes
-  helpfulCount: p.integer("helpful_count").default(0),
+    // Upvotes from other buyers — "was this review helpful?"
+    helpfulCount: p.integer("helpful_count").default(0).notNull(),
 
-  images: p.text("images").array(), // buyer-uploaded review photos
+    images: p.text("images").array(),             // buyer-uploaded review photos
 
-  ...timestamps,
-}, (t) => [
-  p.index("review_product_idx").on(t.productId),
-  p.index("review_buyer_idx").on(t.buyerId),
-  p.uniqueIndex("review_buyer_product_unique").on(t.buyerId, t.productId),
-])
+    ...timestamps,
+  },
+  (t) => [
+    p.index("review_product_idx").on(t.productId),
+    p.index("review_buyer_idx").on(t.buyerId),
+    p.uniqueIndex("review_buyer_product_unique").on(t.buyerId, t.productId),
+  ],
+)
+
+// ─── Relations ────────────────────────────────────────────────────────────────
 
 export const reviewRelations = relations(review, ({ one }) => ({
   buyer: one(buyer, {

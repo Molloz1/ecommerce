@@ -5,84 +5,96 @@ import { buyer } from "./buyers"
 import { product } from "./products"
 import { payment } from "./payments"
 
-/**
- * orders
- * A single checkout session from a buyer. One order can contain
- * items from multiple suppliers (handled via order_items).
- */
-export const order = p.pgTable("orders", {
-  id: p.uuid("id").primaryKey().defaultRandom(),
+// ─── order ────────────────────────────────────────────────────────────────────
+// A single checkout session from a buyer.
+// One order can contain items from multiple suppliers — each supplier's
+// items are tracked individually via order_items.
+export const order = p.pgTable(
+  "orders",
+  {
+    id: p.uuid("id").primaryKey().defaultRandom(),
 
-  buyerId: p.uuid("buyer_id")
-    .notNull()
-    .references(() => buyer.id, { onDelete: "restrict" }),
+    buyerId: p.uuid("buyer_id")
+      .notNull()
+      .references(() => buyer.id, { onDelete: "restrict" }), // keep orders even if buyer is soft-deleted
 
-  status: orderStatus("status").default("pending").notNull(),
+    status: orderStatus("status").default("pending").notNull(),
 
-  totalAmount: p.numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
-  subtotal: p.numeric("subtotal", { precision: 12, scale: 2 }).notNull(),
-  shippingCost: p.numeric("shipping_cost", { precision: 10, scale: 2 }).default("0"),
-  taxAmount: p.numeric("tax_amount", { precision: 10, scale: 2 }).default("0"),
-  discountAmount: p.numeric("discount_amount", { precision: 10, scale: 2 }).default("0"),
+    // Money columns — all stored as high-precision numerics
+    totalAmount: p.numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
+    subtotal: p.numeric("subtotal", { precision: 12, scale: 2 }).notNull(),
+    shippingCost: p.numeric("shipping_cost", { precision: 10, scale: 2 }).default("0").notNull(),
+    taxAmount: p.numeric("tax_amount", { precision: 10, scale: 2 }).default("0").notNull(),
+    discountAmount: p.numeric("discount_amount", { precision: 10, scale: 2 }).default("0").notNull(),
 
-  currency: p.varchar("currency", { length: 10 }).default("USD").notNull(),
+    currency: p.varchar("currency", { length: 10 }).default("USD").notNull(),
 
-  // Snapshot of shipping address at time of order
-  shippingAddress: p.jsonb("shipping_address"), // { line1, line2, city, state, country, postalCode }
-  billingAddress: p.jsonb("billing_address"),
+    // Address snapshots taken at checkout — decoupled from the buyer's current addresses
+    // Shape: { line1, line2?, city, country, postalCode? }
+    shippingAddress: p.jsonb("shipping_address"),
+    billingAddress: p.jsonb("billing_address"),
 
-  // Stripe checkout session or payment intent
-  stripeSessionId: p.text("stripe_session_id").unique(),
-  stripePaymentIntentId: p.text("stripe_payment_intent_id").unique(),
+    // Stripe session / intent IDs set when the buyer initiates payment
+    stripeSessionId: p.text("stripe_session_id").unique(),
+    stripePaymentIntentId: p.text("stripe_payment_intent_id").unique(),
 
-  notes: p.text("notes"), // buyer notes on the order
-  cancelReason: p.text("cancel_reason"),
+    notes: p.text("notes"),             // free-text buyer notes
+    cancelReason: p.text("cancel_reason"),
 
-  ...timestamps,
-}, (t) => [
-  p.index("order_buyer_idx").on(t.buyerId),
-  p.index("order_status_idx").on(t.status),
-])
+    ...timestamps,
+  },
+  (t) => [
+    p.index("order_buyer_idx").on(t.buyerId),
+    p.index("order_status_idx").on(t.status),
+  ],
+)
 
-/**
- * order_items
- * Individual line items within an order. Each item belongs to a supplier.
- */
-export const orderItem = p.pgTable("order_items", {
-  id: p.uuid("id").primaryKey().defaultRandom(),
+// ─── orderItem ────────────────────────────────────────────────────────────────
+// Individual line items within an order.
+// Each item tracks its own fulfilment lifecycle independently,
+// allowing different suppliers to ship at different times.
+export const orderItem = p.pgTable(
+  "order_items",
+  {
+    id: p.uuid("id").primaryKey().defaultRandom(),
 
-  orderId: p.uuid("order_id")
-    .notNull()
-    .references(() => order.id, { onDelete: "cascade" }),
+    orderId: p.uuid("order_id")
+      .notNull()
+      .references(() => order.id, { onDelete: "cascade" }),
 
-  productId: p.uuid("product_id")
-    .notNull()
-    .references(() => product.id, { onDelete: "restrict" }),
+    productId: p.uuid("product_id")
+      .notNull()
+      .references(() => product.id, { onDelete: "restrict" }), // prevent accidental product deletion
 
-  quantity: p.integer("quantity").notNull(),
+    quantity: p.integer("quantity").notNull(),
 
-  // Snapshot price at time of purchase
-  unitPrice: p.numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
-  totalPrice: p.numeric("total_price", { precision: 12, scale: 2 }).notNull(),
+    // Price snapshot at time of purchase — decoupled from live product price
+    unitPrice: p.numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
+    totalPrice: p.numeric("total_price", { precision: 12, scale: 2 }).notNull(),
 
-  // Supplier cut after platform commission
-  supplierEarnings: p.numeric("supplier_earnings", { precision: 12, scale: 2 }),
-  platformCommission: p.numeric("platform_commission", { precision: 12, scale: 2 }),
+    // Revenue split — calculated at order placement
+    supplierEarnings: p.numeric("supplier_earnings", { precision: 12, scale: 2 }),
+    platformCommission: p.numeric("platform_commission", { precision: 12, scale: 2 }),
 
-  // Per-item fulfillment tracking
-  status: orderStatus("status").default("pending"),
-  trackingNumber: p.text("tracking_number"),
-  shippedAt: p.timestamp("shipped_at"),
-  deliveredAt: p.timestamp("delivered_at"),
+    // Per-item fulfilment tracking
+    status: orderStatus("status").default("pending").notNull(),
+    trackingNumber: p.text("tracking_number"),
+    shippedAt: p.timestamp("shipped_at"),
+    deliveredAt: p.timestamp("delivered_at"),
 
-  // Snapshot of product info at time of order
-  productSnapshot: p.jsonb("product_snapshot"), // { name, sku, images, supplierId }
+    // Snapshot of product info at time of order (name, sku, images, supplierId)
+    // Ensures order history is accurate even if the product is later edited or deleted
+    productSnapshot: p.jsonb("product_snapshot"),
 
-  ...timestamps,
-}, (t) => [
-  p.index("order_item_order_idx").on(t.orderId),
-  p.index("order_item_product_idx").on(t.productId),
-])
+    ...timestamps,
+  },
+  (t) => [
+    p.index("order_item_order_idx").on(t.orderId),
+    p.index("order_item_product_idx").on(t.productId),
+  ],
+)
+
+// ─── Relations ────────────────────────────────────────────────────────────────
 
 export const orderRelations = relations(order, ({ one, many }) => ({
   buyer: one(buyer, {

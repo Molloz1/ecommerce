@@ -1,16 +1,15 @@
 import * as p from "drizzle-orm/pg-core"
 import { relations } from "drizzle-orm"
 import { user } from "./auth-schema"
-import { timestamps, userType } from "./helpers"
+import { timestamps } from "./helpers"
 import { order } from "./orders"
 import { cart } from "./cart"
 import { review } from "./reviews"
 
-/**
- * buyers
- * Extended profile for users who purchase products.
- * Linked 1-to-1 with the auth `user` table.
- */
+// ─── buyer ────────────────────────────────────────────────────────────────────
+// Extended profile for users who purchase products.
+// Created automatically when a user completes onboarding as a buyer.
+// Linked 1-to-1 with the auth `user` table.
 export const buyer = p.pgTable("buyers", {
   id: p.uuid("id").primaryKey().defaultRandom(),
 
@@ -19,14 +18,18 @@ export const buyer = p.pgTable("buyers", {
     .unique()
     .references(() => user.id, { onDelete: "cascade" }),
 
-  shippingAddress: p.text("shipping_address"),
-  billingAddress: p.text("billing_address"),
+  // Stored as structured JSON to match the address shape used in orders.
+  // Shape: { line1, line2?, city, country, postalCode? }
+  shippingAddress: p.jsonb("shipping_address"), // ← was text, now jsonb (consistent with orders)
+  billingAddress: p.jsonb("billing_address"),   // ← was text, now jsonb
 
-  // Stripe customer id for saved payment methods
+  // Stripe customer ID for saved payment methods and faster checkout.
   stripeCustomerId: p.text("stripe_customer_id").unique(),
 
   ...timestamps,
 })
+
+// ─── Relations ────────────────────────────────────────────────────────────────
 
 export const buyerRelations = relations(buyer, ({ one, many }) => ({
   user: one(user, {
@@ -34,6 +37,6 @@ export const buyerRelations = relations(buyer, ({ one, many }) => ({
     references: [user.id],
   }),
   orders: many(order),
-  carts: many(cart),
+  cart: many(cart),
   reviews: many(review),
 }))

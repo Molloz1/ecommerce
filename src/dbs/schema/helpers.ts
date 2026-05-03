@@ -1,9 +1,17 @@
 import * as p from "drizzle-orm/pg-core"
 
+// ─── Timestamps ───────────────────────────────────────────────────────────────
+// Spread into any table that needs created_at / updated_at.
+// updatedAt uses $onUpdate so it refreshes automatically on every UPDATE.
 export const timestamps = {
-  updatedAt: p.timestamp("updated_at"),
   createdAt: p.timestamp("created_at").defaultNow().notNull(),
+  updatedAt: p.timestamp("updated_at")
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
 }
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
 
 export const userType = p.pgEnum("user_type", ["buyer", "seller"])
 
@@ -47,11 +55,11 @@ export const productCategory = p.pgEnum("product_category", [
   "other",
 ])
 
+// Tracks which step of onboarding the user is on.
+// "completed" means the whole flow is done.
 export const onboardingStep = p.pgEnum("onboarding_step", [
   "profile",
-  "address",
-  "verification",
-  "payment_setup",
   "store_setup",
+  "location",
   "completed",
 ])
