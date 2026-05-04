@@ -1,11 +1,11 @@
 // ─── Auth (BetterAuth generated — do not modify) ──────────────────────────────
 export {
-  user,
-  userRelations,
-  session,
-  sessionRelations,
   account,
   accountRelations,
+  session,
+  sessionRelations,
+  user,
+  userRelations,
   verification,
   twoFactor,
   twoFactorRelations,
@@ -42,6 +42,9 @@ export { supplier, supplierRelations } from "./suppliers"
 
 // ─── Products ─────────────────────────────────────────────────────────────────
 export { product, productRelations } from "./products"
+
+// ─── Product Images (stored in Postgres) ──────────────────────────────────────
+export { productImage, productImageRelations } from "./productImages"
 
 // ─── Cart ─────────────────────────────────────────────────────────────────────
 export { cart, cartRelations, cartItem, cartItemRelations } from "./cart"

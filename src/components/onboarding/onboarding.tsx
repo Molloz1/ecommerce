@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card"
 function OnboardingInner() {
   const { state } = useOnboarding()
 
+
   return (
     <Card className="w-full max-w-md border-border">
       <CardContent className="p-8">

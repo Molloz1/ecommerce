@@ -96,7 +96,7 @@ export default async function CheckoutPage() {
                 <div className="space-y-3">
                   {items.map((item) => (
                     <div key={item.id} className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-md overflow-hidden bg-muted flex-shrink-0 relative">
+                      <div className="w-12 h-12 rounded-md overflow-hidden bg-muted shrink-0 relative">
                         {item.thumbnailUrl && (
                           <img src={item.thumbnailUrl} alt="" className="w-full h-full object-cover" />
                         )}
