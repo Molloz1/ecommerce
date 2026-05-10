@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -12,14 +12,26 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Loader2, Plus, X, ImageOff, ExternalLink } from "lucide-react"
+import { Progress } from "@/components/ui/progress"
+import {
+  Loader2, Upload, X, ImageOff,
+  ExternalLink, Star,
+} from "lucide-react"
 import { createProduct, updateProduct } from "@/app/dashboard/products/actions"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
 
 const CATEGORIES = [
   "electronics", "clothing", "food", "home", "beauty",
   "sports", "books", "toys", "automotive", "other",
 ]
+
+interface UploadedImage {
+  id: string
+  url: string          // /api/images/{id}
+  name: string
+  isThumbnail: boolean
+}
 
 interface ProductFormProps {
   product?: {
@@ -41,45 +53,106 @@ interface ProductFormProps {
 
 export function ProductForm({ product }: ProductFormProps) {
   const router = useRouter()
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
   const [isActive, setIsActive] = useState(product?.isActive ?? true)
   const [isFeatured, setIsFeatured] = useState(product?.isFeatured ?? false)
 
-  // Thumbnail state
-  const [thumbnailUrl, setThumbnailUrl] = useState(product?.thumbnailUrl ?? "")
-  const [thumbnailInput, setThumbnailInput] = useState(product?.thumbnailUrl ?? "")
+  // Initialise from existing product URLs if editing
+  const [images, setImages] = useState<UploadedImage[]>(() => {
+    if (!product) return []
+    const all: UploadedImage[] = []
+    if (product.thumbnailUrl) {
+      all.push({ id: "thumb", url: product.thumbnailUrl, name: "thumbnail", isThumbnail: true })
+    }
+    for (const url of product.images ?? []) {
+      if (url !== product.thumbnailUrl) {
+        all.push({ id: url, url, name: url.split("/").pop() ?? "image", isThumbnail: false })
+      }
+    }
+    return all
+  })
 
-  // Extra images state — stored as array of URLs
-  const [images, setImages] = useState<string[]>(product?.images ?? [])
-  const [imageInput, setImageInput] = useState("")
+  const thumbnail = images.find((i) => i.isThumbnail)
 
-  const addImage = () => {
-    const url = imageInput.trim()
-    if (!url) return
-    if (!url.startsWith("http")) { toast.error("Enter a valid URL starting with http"); return }
-    if (images.includes(url)) { toast.error("Image already added"); return }
-    setImages((prev) => [...prev, url])
-    setImageInput("")
+  const setAsThumbnail = (id: string) => {
+    setImages((prev) => prev.map((i) => ({ ...i, isThumbnail: i.id === id })))
   }
 
-  const removeImage = (url: string) =>
-    setImages((prev) => prev.filter((i) => i !== url))
+  const removeImage = (id: string) => {
+    setImages((prev) => {
+      const next = prev.filter((i) => i.id !== id)
+      // If we removed the thumbnail, promote the first remaining image
+      if (prev.find((i) => i.id === id)?.isThumbnail && next.length > 0) {
+        next[0].isThumbnail = true
+      }
+      return next
+    })
+  }
 
-  const applyThumbnail = () => {
-    const url = thumbnailInput.trim()
-    if (url && !url.startsWith("http")) { toast.error("Enter a valid URL"); return }
-    setThumbnailUrl(url)
+  // Upload one file to /api/upload → Postgres → get back /api/images/{id}
+  const uploadFile = async (file: File): Promise<UploadedImage | null> => {
+    const fd = new FormData()
+    fd.append("file", file)
+
+    const res = await fetch("/api/upload", { method: "POST", body: fd })
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}))
+      toast.error(body.error ?? `Failed to upload ${file.name}`)
+      return null
+    }
+    const { id, url } = await res.json()
+    return { id, url, name: file.name, isThumbnail: false }
+  }
+
+  const handleFilesSelected = async (files: FileList | null) => {
+    if (!files || files.length === 0) return
+    setUploading(true)
+    setUploadProgress(0)
+
+    const fileArr = Array.from(files)
+    const uploaded: UploadedImage[] = []
+
+    for (let i = 0; i < fileArr.length; i++) {
+      const result = await uploadFile(fileArr[i])
+      if (result) uploaded.push(result)
+      setUploadProgress(Math.round(((i + 1) / fileArr.length) * 100))
+    }
+
+    setImages((prev) => {
+      const next = [...prev, ...uploaded]
+      // First image becomes thumbnail if none set yet
+      if (!next.find((i) => i.isThumbnail) && next.length > 0) {
+        next[0].isThumbnail = true
+      }
+      return next
+    })
+
+    setUploading(false)
+    setUploadProgress(0)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+    if (uploaded.length > 0) toast.success(`${uploaded.length} image${uploaded.length > 1 ? "s" : ""} uploaded`)
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    handleFilesSelected(e.dataTransfer.files)
   }
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (images.length === 0) {
+      toast.error("Add at least one product image")
+      return
+    }
     setLoading(true)
     const formData = new FormData(e.currentTarget)
     formData.set("isActive", isActive.toString())
     formData.set("isFeatured", isFeatured.toString())
-    // Inject managed image values
-    formData.set("thumbnailUrl", thumbnailUrl)
-    formData.set("images", images.join(","))
+    formData.set("thumbnailUrl", thumbnail?.url ?? "")
+    formData.set("images", images.map((i) => i.url).join(","))
 
     try {
       if (product) {
@@ -89,6 +162,7 @@ export function ProductForm({ product }: ProductFormProps) {
       }
       toast.success(product ? "Product updated" : "Product created")
     } catch (err: any) {
+      if (err?.message?.includes("NEXT_REDIRECT")) return
       toast.error(err.message ?? "Something went wrong")
       setLoading(false)
     }
@@ -98,10 +172,9 @@ export function ProductForm({ product }: ProductFormProps) {
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-        {/* ── Main info (left 2/3) ─────────────────────────────────────── */}
+        {/* ── Main info ──────────────────────────────────────────────── */}
         <div className="lg:col-span-2 space-y-5">
 
-          {/* Core product info */}
           <Card className="border-border">
             <CardHeader className="pb-4">
               <CardTitle className="text-base">Product Information</CardTitle>
@@ -109,191 +182,206 @@ export function ProductForm({ product }: ProductFormProps) {
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="name">Product name *</Label>
-                <Input
-                  id="name" name="name"
-                  defaultValue={product?.name}
-                  required placeholder="e.g. Wireless Headphones"
-                />
+                <Input id="name" name="name" defaultValue={product?.name} required placeholder="e.g. Wireless Headphones" />
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="description">Description</Label>
-                <Textarea
-                  id="description" name="description"
-                  defaultValue={product?.description ?? ""}
-                  placeholder="Describe your product…" rows={4}
-                />
+                <Textarea id="description" name="description" defaultValue={product?.description ?? ""} placeholder="Describe your product…" rows={4} />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="price">Price *</Label>
-                  <Input
-                    id="price" name="price" type="number"
-                    step="0.01" min="0"
-                    defaultValue={product?.price}
-                    required placeholder="0.00"
-                  />
+                  <Label htmlFor="price">Price (USD) *</Label>
+                  <Input id="price" name="price" type="number" step="0.01" min="0" defaultValue={product?.price} required placeholder="0.00" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="compareAtPrice">Compare at price</Label>
-                  <Input
-                    id="compareAtPrice" name="compareAtPrice"
-                    type="number" step="0.01" min="0"
-                    defaultValue={product?.compareAtPrice ?? ""}
-                    placeholder="0.00"
-                  />
+                  <Input id="compareAtPrice" name="compareAtPrice" type="number" step="0.01" min="0" defaultValue={product?.compareAtPrice ?? ""} placeholder="0.00" />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="stock">Stock quantity *</Label>
-                  <Input
-                    id="stock" name="stock" type="number" min="0"
-                    defaultValue={product?.stock ?? 0} required
-                  />
+                  <Input id="stock" name="stock" type="number" min="0" defaultValue={product?.stock ?? 0} required />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="sku">SKU</Label>
-                  <Input
-                    id="sku" name="sku"
-                    defaultValue={product?.sku ?? ""}
-                    placeholder="e.g. PROD-001"
-                  />
+                  <Input id="sku" name="sku" defaultValue={product?.sku ?? ""} placeholder="e.g. PROD-001" />
                 </div>
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="tags">Tags (comma separated)</Label>
-                <Input
-                  id="tags" name="tags"
-                  defaultValue={product?.tags?.join(", ") ?? ""}
-                  placeholder="wireless, gaming, premium"
-                />
+                <Input id="tags" name="tags" defaultValue={product?.tags?.join(", ") ?? ""} placeholder="wireless, gaming, premium" />
               </div>
             </CardContent>
           </Card>
 
-          {/* ── Thumbnail ─────────────────────────────────────────────── */}
+          {/* ── Image upload ───────────────────────────────────────── */}
           <Card className="border-border">
             <CardHeader className="pb-4">
-              <CardTitle className="text-base">Thumbnail</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex gap-3">
-                {/* Preview */}
-                <div className="w-24 h-24 rounded-xl overflow-hidden bg-muted border border-border flex-shrink-0 flex items-center justify-center">
-                  {thumbnailUrl ? (
-                    <img
-                      src={thumbnailUrl}
-                      alt="Thumbnail preview"
-                      className="w-full h-full object-cover"
-                      onError={() => setThumbnailUrl("")}
-                    />
-                  ) : (
-                    <ImageOff className="size-6 text-muted-foreground/30" />
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">
+                  Product Images
+                  {images.length > 0 && (
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                      {images.length} image{images.length !== 1 ? "s" : ""}
+                    </span>
                   )}
-                </div>
-
-                {/* URL input */}
-                <div className="flex-1 space-y-2">
-                  <Label>Image URL</Label>
-                  <div className="flex gap-2">
-                    <Input
-                      value={thumbnailInput}
-                      onChange={(e) => setThumbnailInput(e.target.value)}
-                      placeholder="https://example.com/image.jpg"
-                      onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), applyThumbnail())}
-                    />
-                    <Button type="button" variant="outline" onClick={applyThumbnail} className="shrink-0">
-                      Apply
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Main image shown on product cards and listings
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* ── Extra images ──────────────────────────────────────────── */}
-          <Card className="border-border">
-            <CardHeader className="pb-4">
-              <CardTitle className="text-base">
-                Product Images
-                {images.length > 0 && (
-                  <span className="ml-2 text-xs font-normal text-muted-foreground">
-                    {images.length} image{images.length !== 1 ? "s" : ""}
-                  </span>
-                )}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Add image row */}
-              <div className="flex gap-2">
-                <Input
-                  value={imageInput}
-                  onChange={(e) => setImageInput(e.target.value)}
-                  placeholder="https://example.com/photo.jpg"
-                  onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addImage())}
-                />
-                <Button type="button" variant="outline" onClick={addImage} className="shrink-0 gap-1.5">
-                  <Plus className="size-3.5" /> Add
+                </CardTitle>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                  className="gap-1.5"
+                >
+                  {uploading
+                    ? <Loader2 className="size-3.5 animate-spin" />
+                    : <Upload className="size-3.5" />}
+                  Upload
                 </Button>
               </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {/* Hidden file input */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/jpg,image/png,image/webp,image/gif"
+                multiple
+                className="hidden"
+                onChange={(e) => handleFilesSelected(e.target.files)}
+              />
+
+              {/* Upload progress */}
+              {uploading && (
+                <div className="space-y-1.5">
+                  <p className="text-xs text-muted-foreground">Uploading to database…</p>
+                  <Progress value={uploadProgress} className="h-1.5" />
+                </div>
+              )}
+
+              {/* Drop zone (shown when no images yet) */}
+              {images.length === 0 && !uploading && (
+                <div
+                  onDrop={handleDrop}
+                  onDragOver={(e) => e.preventDefault()}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="border-2 border-dashed border-border rounded-xl py-10 text-center cursor-pointer hover:border-primary/50 hover:bg-accent/20 transition-colors"
+                >
+                  <Upload className="size-8 text-muted-foreground/30 mx-auto mb-2" />
+                  <p className="text-sm font-medium">Drop images here or click to browse</p>
+                  <p className="text-xs text-muted-foreground mt-1">JPEG, PNG, WebP, GIF · Max 5 MB each · Stored in your Postgres DB</p>
+                </div>
+              )}
 
               {/* Image grid */}
-              {images.length > 0 ? (
+              {images.length > 0 && (
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  {images.map((url, i) => (
-                    <div key={i} className="relative group aspect-square rounded-lg overflow-hidden bg-muted border border-border">
+                  {images.map((img) => (
+                    <div
+                      key={img.id}
+                      className={cn(
+                        "relative group aspect-square rounded-lg overflow-hidden border-2 transition-all bg-muted",
+                        img.isThumbnail ? "border-primary" : "border-border hover:border-primary/40"
+                      )}
+                    >
                       <img
-                        src={url}
-                        alt={`Product image ${i + 1}`}
+                        src={img.url}
+                        alt={img.name}
                         className="w-full h-full object-cover"
                         onError={(e) => (e.currentTarget.style.display = "none")}
                       />
-                      {/* Overlay actions */}
-                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
-                        <a
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1.5 rounded-md bg-white/20 hover:bg-white/30 transition-colors"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <ExternalLink className="size-3 text-white" />
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => removeImage(url)}
-                          className="p-1.5 rounded-md bg-white/20 hover:bg-destructive/80 transition-colors"
-                        >
-                          <X className="size-3 text-white" />
-                        </button>
-                      </div>
-                      {/* Index badge */}
-                      <div className="absolute top-1 left-1 size-4 rounded bg-black/60 flex items-center justify-center text-[10px] text-white font-medium">
-                        {i + 1}
+
+                      {/* Thumbnail badge */}
+                      {img.isThumbnail && (
+                        <div className="absolute top-1 left-1 flex items-center gap-0.5 bg-primary text-primary-foreground rounded px-1 py-0.5 text-[10px] font-medium">
+                          <Star className="size-2 fill-current" /> Cover
+                        </div>
+                      )}
+
+                      {/* Hover overlay */}
+                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 p-1">
+                        {!img.isThumbnail && (
+                          <button
+                            type="button"
+                            onClick={() => setAsThumbnail(img.id)}
+                            className="w-full text-[10px] bg-primary/90 hover:bg-primary text-primary-foreground rounded px-1.5 py-1 transition-colors"
+                          >
+                            Set cover
+                          </button>
+                        )}
+                        <div className="flex gap-1">
+                          <a
+                            href={img.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="p-1.5 rounded bg-white/20 hover:bg-white/30 transition-colors"
+                          >
+                            <ExternalLink className="size-3 text-white" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => removeImage(img.id)}
+                            className="p-1.5 rounded bg-white/20 hover:bg-red-500/80 transition-colors"
+                          >
+                            <X className="size-3 text-white" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))}
-                </div>
-              ) : (
-                <div className="border-2 border-dashed border-border rounded-xl py-8 text-center">
-                  <ImageOff className="size-8 text-muted-foreground/20 mx-auto mb-2" />
-                  <p className="text-xs text-muted-foreground">No images added yet</p>
-                  <p className="text-xs text-muted-foreground">Add URLs above — shown in the product gallery</p>
+
+                  {/* Add more button inside grid */}
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                    className="aspect-square rounded-lg border-2 border-dashed border-border hover:border-primary/50 hover:bg-accent/20 transition-colors flex flex-col items-center justify-center gap-1 text-muted-foreground/50 hover:text-muted-foreground"
+                  >
+                    <Upload className="size-5" />
+                    <span className="text-[10px]">Add more</span>
+                  </button>
                 </div>
               )}
+
+              <p className="text-xs text-muted-foreground">
+                Click a cover image or hover → "Set cover" to choose the main listing image. Images are stored directly in your Postgres database.
+              </p>
             </CardContent>
           </Card>
         </div>
 
-        {/* ── Sidebar (right 1/3) ──────────────────────────────────────── */}
+        {/* ── Sidebar ─────────────────────────────────────────────── */}
         <div className="space-y-4">
+
+          {/* Live thumbnail preview */}
+          <Card className="border-border overflow-hidden">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Cover preview</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="aspect-square bg-muted">
+                {thumbnail ? (
+                  <img
+                    src={thumbnail.url}
+                    alt="Cover"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground/20 gap-2">
+                    <ImageOff className="size-10" />
+                    <span className="text-xs">No cover yet</span>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Category */}
           <Card className="border-border">
@@ -339,34 +427,12 @@ export function ProductForm({ product }: ProductFormProps) {
             </CardContent>
           </Card>
 
-          {/* Thumbnail mini-preview in sidebar */}
-          {thumbnailUrl && (
-            <Card className="border-border overflow-hidden">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Preview</CardTitle>
-              </CardHeader>
-              <CardContent className="p-0">
-                <img
-                  src={thumbnailUrl}
-                  alt="Thumbnail"
-                  className="w-full aspect-square object-cover"
-                />
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Submit / Cancel */}
           <div className="flex flex-col gap-2">
-            <Button type="submit" disabled={loading} className="w-full">
+            <Button type="submit" disabled={loading || uploading} className="w-full">
               {loading && <Loader2 className="size-4 animate-spin mr-2" />}
               {product ? "Save changes" : "Create product"}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={() => router.back()}
-            >
+            <Button type="button" variant="outline" className="w-full" onClick={() => router.back()}>
               Cancel
             </Button>
           </div>

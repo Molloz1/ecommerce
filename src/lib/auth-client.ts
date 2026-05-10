@@ -1,5 +1,6 @@
+
 import { createAuthClient } from "better-auth/react"
-import { magicLinkClient, twoFactorClient } from "better-auth/client/plugins"
+import { magicLinkClient, twoFactorClient} from "better-auth/client/plugins"
 import { stripeClient } from "@better-auth/stripe/client"
 
 export const authClient = createAuthClient({
@@ -7,12 +8,18 @@ export const authClient = createAuthClient({
 
   plugins: [
     magicLinkClient(),
-    twoFactorClient(),
+
+    // ✅ twoFactorPage tells the client plugin where to redirect when the
+    // server responds with "2FA required". Without this the plugin doesn't
+    // know the page exists and the user is stuck after clicking the magic link.
+    twoFactorClient({
+      twoFactorPage: "/two-factor",
+    }),
+
     stripeClient(),
   ],
 })
 
-// ── Social sign-in helpers ────────────────────────────────────────────────────
 export const signInWithGoogle = async () => {
   await authClient.signIn.social({
     provider: "google",
@@ -29,5 +36,4 @@ export const signInWithGithub = async () => {
   })
 }
 
-// Named exports for direct use in components
 export const { signIn, signUp, useSession, signOut } = authClient

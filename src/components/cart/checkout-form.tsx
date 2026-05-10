@@ -5,12 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Loader2, MapPin, CreditCard, ShieldCheck } from "lucide-react"
-// ✅ FIX: import startStripeCheckout — this creates a Stripe Checkout Session
-// and redirects the user to Stripe's hosted page. The old placeOrder wrote
-// directly to the DB which bypassed payment entirely.
-import { startStripeCheckout } from "@/app/checkout/actions"
-import { toast } from "sonner"
+import { Loader2, MapPin, CreditCard, ShieldCheck, AlertCircle } from "lucide-react"
 
 interface CheckoutFormProps {
   buyerId: string
@@ -26,28 +21,45 @@ export function CheckoutForm({
   buyerId, cartId, items, total, subtotal, shipping, tax,
 }: CheckoutFormProps) {
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState("")
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setLoading(true)
+    setError("")
+
     const fd = new FormData(e.currentTarget)
 
     try {
-      // startStripeCheckout calls redirect() internally → this throw is expected
-      await startStripeCheckout({
-        shippingAddress: {
-          line1: fd.get("line1") as string,
-          line2: (fd.get("line2") as string) || undefined,
-          city: fd.get("city") as string,
-          country: fd.get("country") as string,
-          postalCode: (fd.get("postalCode") as string) || undefined,
-        },
-        notes: (fd.get("notes") as string) || undefined,
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shippingAddress: {
+            line1: fd.get("line1") as string,
+            line2: (fd.get("line2") as string) || undefined,
+            city: fd.get("city") as string,
+            country: fd.get("country") as string,
+            postalCode: (fd.get("postalCode") as string) || undefined,
+          },
+          notes: (fd.get("notes") as string) || undefined,
+        }),
       })
+
+      const data = await res.json()
+
+      if (!res.ok || !data.url) {
+        // Show the server error message inline — not a toast — so the user
+        // can read it without the page navigating away.
+        setError(data.error ?? "Failed to create checkout session")
+        setLoading(false)
+        return
+      }
+
+      // Navigate to Stripe. window.location avoids router caching issues.
+      window.location.href = data.url
     } catch (err: any) {
-      // Next.js redirect() throws a special NEXT_REDIRECT error — don't show it
-      if (err?.message?.includes("NEXT_REDIRECT")) return
-      toast.error(err.message ?? "Failed to start checkout")
+      setError(err.message ?? "Something went wrong. Please try again.")
       setLoading(false)
     }
   }
@@ -98,7 +110,7 @@ export function CheckoutForm({
         </CardContent>
       </Card>
 
-      {/* Payment info */}
+      {/* Payment */}
       <Card className="border-border">
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
@@ -107,20 +119,28 @@ export function CheckoutForm({
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">
-            You'll be redirected to Stripe's secure checkout page to complete payment.
+            You'll be taken to Stripe's secure checkout page to complete payment.
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <ShieldCheck className="size-3.5 text-primary shrink-0" />
-            Encrypted by Stripe · Your card details never touch our servers
+            256-bit SSL encryption · Powered by Stripe
           </div>
         </CardContent>
       </Card>
 
+      {/* Inline error — shown when API returns an error (e.g. minimum amount) */}
+      {error && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
+          <AlertCircle className="size-4 text-destructive shrink-0 mt-0.5" />
+          <p className="text-sm text-destructive leading-snug">{error}</p>
+        </div>
+      )}
+
       <Button type="submit" disabled={loading} className="w-full" size="lg">
         {loading ? (
-          <><Loader2 className="size-4 animate-spin mr-2" /> Redirecting to Stripe…</>
+          <><Loader2 className="size-4 animate-spin mr-2" />Opening Stripe checkout…</>
         ) : (
-          <>Continue to Payment · ${total.toFixed(2)}</>
+          <>Continue to Payment · {total.toFixed(2)}</>
         )}
       </Button>
     </form>
