@@ -1,0 +1,11 @@
+services:
+  app:
+    restart: always
+    image: postgres
+    container_name: ecommerce
+    environment:
+        POSTGRES_DB: ecommerce
+        POSTGRES_USER: ecommerce
+        POSTGRES_PASSWORD: ecommerce
+    ports:
+      - "5432:5432"
