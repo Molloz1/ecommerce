@@ -8,7 +8,9 @@ import Stripe from "stripe"
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
-// Exported so checkout route + webhook can import it
+// ─── Stripe client ────────────────────────────────────────────────────────────
+// Exported so checkout route + webhook can import it.
+// Both do: import { auth, stripeClient } from "@/lib/auth"
 export const stripeClient = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2025-03-31.basil",
 })
@@ -49,8 +51,8 @@ export const auth = betterAuth({
                 Click the button below — this link expires in 15 minutes.
               </p>
               <a href="${url}"
-                style="display:inline-block;padding:12px 28px;background:#84c858;color:#fff;
-                       border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">
+                style="display:inline-block;padding:12px 28px;background:#84c858;
+                       color:#fff;border-radius:8px;text-decoration:none;font-weight:600;">
                 Sign in to e-shope
               </a>
               <p style="color:#999;font-size:12px;margin-top:24px;">
@@ -67,9 +69,10 @@ export const auth = betterAuth({
     twoFactor({
       allowPasswordless: true,
       issuer: "e-shope",
-      // ✅ Tell Better Auth where to send the user when 2FA is required on sign-in.
-      // Without this, Better Auth doesn't know where to redirect after magic-link
-      // verification when twoFactorEnabled = true.
+
+      // ✅ FIX: This tells Better Auth where to redirect after magic-link
+      // or social sign-in when the user has twoFactorEnabled = true.
+      // Without this, the sign-in completes without any 2FA challenge.
       twoFactorPage: "/two-factor",
     }),
   ],

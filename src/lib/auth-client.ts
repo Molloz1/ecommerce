@@ -1,7 +1,6 @@
-
 import { createAuthClient } from "better-auth/react"
-import { magicLinkClient, twoFactorClient} from "better-auth/client/plugins"
 import { stripeClient } from "@better-auth/stripe/client"
+import { magicLinkClient, twoFactorClient } from "better-auth/client/plugins"
 
 export const authClient = createAuthClient({
   baseURL: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
@@ -9,11 +8,12 @@ export const authClient = createAuthClient({
   plugins: [
     magicLinkClient(),
 
-    // ✅ twoFactorPage tells the client plugin where to redirect when the
-    // server responds with "2FA required". Without this the plugin doesn't
-    // know the page exists and the user is stuck after clicking the magic link.
     twoFactorClient({
-      twoFactorPage: "/two-factor",
+      onTwoFactorRedirect({ twoFactorMethods }) {
+        // Redirect to your 2FA page with the current path as callbackURL
+        const callbackURL = window.location.pathname
+        window.location.href = `/two-factor?callbackURL=${encodeURIComponent(callbackURL)}`
+      },
     }),
 
     stripeClient(),

@@ -190,7 +190,7 @@ export default async function OrderDetailPage({
                 {items.map((item, i) => (
                   <div key={item.id}>
                     <div className="flex gap-3">
-                      <div className="w-16 h-16 rounded-lg overflow-hidden bg-muted flex-shrink-0">
+                      <div className="w-16 h-16 rounded-lg overflow-hidden bg-muted shrink-0">
                         {item.thumbnailUrl
                           ? <img src={item.thumbnailUrl} alt="" className="w-full h-full object-cover" />
                           : <div className="w-full h-full bg-muted" />}
@@ -216,7 +216,7 @@ export default async function OrderDetailPage({
                           </p>
                         )}
                       </div>
-                      <div className="text-right flex-shrink-0">
+                      <div className="text-right shrink-0">
                         <p className="font-semibold text-sm">
                           {formatPrice(parseFloat(item.totalPrice), currency)}
                         </p>
@@ -236,7 +236,6 @@ export default async function OrderDetailPage({
               </CardContent>
             </Card>
 
-            {/* Shipping address */}
             {orderData.shippingAddress && (
               <Card className="border-border">
                 <CardHeader className="pb-3">
