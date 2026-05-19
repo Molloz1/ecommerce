@@ -9,9 +9,11 @@ export const authClient = createAuthClient({
     magicLinkClient(),
 
     twoFactorClient({
-      onTwoFactorRedirect({ twoFactorMethods }) {
-        // Redirect to your 2FA page with the current path as callbackURL
-        const callbackURL = window.location.pathname
+      twoFactorPage: "/two-factor",
+      onTwoFactorRedirect() {
+        const params = new URLSearchParams(window.location.search)
+        const callbackURL =
+          params.get("callbackURL") ?? window.location.pathname ?? "/dashboard"
         window.location.href = `/two-factor?callbackURL=${encodeURIComponent(callbackURL)}`
       },
     }),
@@ -20,10 +22,13 @@ export const authClient = createAuthClient({
   ],
 })
 
+const postLoginUrl = (destination: string) =>
+  `/auth/check-2fa?callbackURL=${encodeURIComponent(destination)}`
+
 export const signInWithGoogle = async () => {
   await authClient.signIn.social({
     provider: "google",
-    callbackURL: "/dashboard",
+    callbackURL: postLoginUrl("/dashboard"),
     newUserCallbackURL: "/onboarding",
   })
 }
@@ -31,7 +36,7 @@ export const signInWithGoogle = async () => {
 export const signInWithGithub = async () => {
   await authClient.signIn.social({
     provider: "github",
-    callbackURL: "/dashboard",
+    callbackURL: postLoginUrl("/dashboard"),
     newUserCallbackURL: "/onboarding",
   })
 }

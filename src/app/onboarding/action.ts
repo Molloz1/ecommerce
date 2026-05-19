@@ -63,8 +63,14 @@ export async function completeOnboarding(data: OnboardingState) {
   if (data.userType === "buyer") {
     await db
       .insert(buyer)
-      .values({ userId })
-      .onConflictDoNothing()
+      .values({
+        userId,
+        preferredCurrency: data.location.currencyCode,
+      })
+      .onConflictDoUpdate({
+        target: buyer.userId,
+        set: { preferredCurrency: data.location.currencyCode },
+      })
   }
 
   // 5. Mark onboarding complete

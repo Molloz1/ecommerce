@@ -1,14 +1,11 @@
-import { headers } from "next/headers"
-import { auth } from "@/lib/auth"
-import { redirect } from "next/navigation"
+import { requireAuth } from "@/lib/auth-session"
 import { db } from "@/db"
 import { onboardingTable, buyer, supplier, order } from "@/dbs/schema"
 import { eq, count } from "drizzle-orm"
 import { AccountPageClient } from "@/components/account/account-page-client"
 
 export default async function AccountPage() {
-  const session = await auth.api.getSession({ headers: await headers() }).catch(() => null)
-  if (!session) redirect("/signin")
+  const session = await requireAuth("/account")
 
   const [onboarding] = await db
     .select({ userType: onboardingTable.userType })

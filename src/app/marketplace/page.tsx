@@ -18,6 +18,9 @@ import {
   searchByText,
 } from "@/lib/qdrant";
 
+import { headers } from "next/headers";
+import { auth } from "@/lib/auth";
+import { getUserPreferredCurrency } from "@/lib/user-currency";
 import { SemanticSearchBar } from "@/components/layout/Semanticsearchbar";
 import { MarketplaceFilters } from "@/components/marketplace/marketplace-filters";
 import { ProductCard } from "@/components/marketplace/product-card";
@@ -73,6 +76,7 @@ const productSelect = {
   stock: product.stock,
   supplierId: product.supplierId,
   storeName: supplier.storeName,
+  currency: supplier.currency,
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -111,18 +115,32 @@ async function getProducts(params: SearchParams) {
     return products;
   }
 
-  // ── Semantic search
+  // ── Semantic search (Qdrant → hydrate from DB)
   if (q && mode === "semantic") {
-    await ensureCollection();
+    try {
+      await ensureCollection();
 
-    const vector = await embedText(q);
+      const vector = await embedText(q);
+      const hits = await searchByText(vector, {
+        limit: 60,
+        category,
+      });
 
-    const products = await searchByText(vector, {
-      limit: 60,
-      category,
-    });
+      const ids = hits.map((h) => h.id).filter(Boolean);
+      if (ids.length === 0) return [];
 
-    return products;
+      return db
+        .select(productSelect)
+        .from(product)
+        .leftJoin(supplier, eq(product.supplierId, supplier.id))
+        .where(
+          and(eq(product.isActive, true), inArray(product.id, ids)),
+        )
+        .limit(60);
+    } catch (err) {
+      console.error("[marketplace] semantic search failed, using keyword:", err);
+      // Fall through to keyword search below
+    }
   }
 
   // ── Keyword search / browse
@@ -182,6 +200,13 @@ export default async function MarketplacePage({
 
   const products = await getProducts(params);
 
+  const session = await auth.api
+    .getSession({ headers: await headers() })
+    .catch(() => null);
+  const displayCurrency = session?.user
+    ? await getUserPreferredCurrency(session.user.id)
+    : "USD";
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
@@ -193,6 +218,9 @@ export default async function MarketplacePage({
 
         <p className="text-muted-foreground">
           Discover products from trusted suppliers
+          {session?.user && (
+            <> · Approx. prices in {displayCurrency} · checkout uses seller currency</>
+          )}
         </p>
       </div>
 
@@ -271,6 +299,7 @@ export default async function MarketplacePage({
             <ProductCard
               key={p.id}
               product={p}
+              displayCurrency={displayCurrency}
             />
           ))}
 

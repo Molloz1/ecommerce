@@ -27,7 +27,7 @@ export function Signin({
       setIsLoading(true)
       const { error } = await authClient.signIn.magicLink({
         email,
-        callbackURL: "/dashboard",
+        callbackURL: `/auth/check-2fa?callbackURL=${encodeURIComponent("/dashboard")}`,
         newUserCallbackURL: "/onboarding",
       })
       if (error) {

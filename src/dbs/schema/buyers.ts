@@ -26,6 +26,9 @@ export const buyer = p.pgTable("buyers", {
   // Stripe customer ID for saved payment methods and faster checkout.
   stripeCustomerId: p.text("stripe_customer_id").unique(),
 
+  // Currency selected during onboarding (e.g. "UGX", "USD")
+  preferredCurrency: p.varchar("preferred_currency", { length: 10 }).default("USD"),
+
   ...timestamps,
 })
 

@@ -1,4 +1,5 @@
 import { QdrantClient } from "@qdrant/js-client-rest";
+import { getVectorSize } from "@/lib/embeddings/config";
 
 export const qdrant = new QdrantClient({
   url: process.env.QDRANT_URL ?? "http://localhost:6333",
@@ -6,7 +7,7 @@ export const qdrant = new QdrantClient({
 });
 
 export const COLLECTION_NAME = "products";
-export const VECTOR_SIZE = 1536; // text-embedding-3-small dimension
+export const VECTOR_SIZE = getVectorSize();
 
 /** Create the products collection if it doesn't exist yet */
 export async function ensureCollection() {
@@ -123,7 +124,7 @@ function buildFilter(opts: { category?: string; minPrice?: number; maxPrice?: nu
 }
 
 /** Convert a string ID to a stable 53-bit integer Qdrant can use */
-function hashId(id: string): number {
+export function hashId(id: string): number {
   let h = 0;
   for (let i = 0; i < id.length; i++) {
     h = Math.imul(31, h) + id.charCodeAt(i);

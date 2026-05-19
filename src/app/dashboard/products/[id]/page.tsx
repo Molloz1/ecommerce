@@ -19,7 +19,7 @@ export default async function EditProductPage({
   if (!session) redirect("/signin");
 
   const [supplierProfile] = await db
-    .select({ id: supplier.id })
+    .select({ id: supplier.id, currency: supplier.currency })
     .from(supplier)
     .where(eq(supplier.userId, session.user.id))
     .limit(1);
@@ -45,7 +45,10 @@ export default async function EditProductPage({
           <p className="text-sm text-muted-foreground">{productData.name}</p>
         </div>
       </div>
-      <ProductForm product={productData} />
+      <ProductForm
+        product={productData}
+        currency={supplierProfile.currency ?? "USD"}
+      />
     </div>
   );
 }

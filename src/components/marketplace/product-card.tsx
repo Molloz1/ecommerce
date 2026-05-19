@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { Star, ShoppingCart } from "lucide-react";
+import { Star } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AddToCartButton } from "@/components/cart/add-to-cart-button";
+import { formatConvertedPrice } from "@/lib/exchange-rates";
+import { ProductImage } from "@/components/shared/product-image";
 
 interface ProductCardProps {
   product: {
@@ -19,10 +21,15 @@ interface ProductCardProps {
     stock: number;
     supplierId: string;
     storeName: string | null;
+    currency?: string | null;
   };
+  /** Viewer's preferred currency from onboarding (prices converted for display). */
+  displayCurrency?: string;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, displayCurrency }: ProductCardProps) {
+  const productCurrency = product.currency ?? "USD";
+  const viewerCurrency = displayCurrency ?? productCurrency;
   const imageUrl = product.thumbnailUrl ?? product.images?.[0] ?? null;
   const hasDiscount =
     product.compareAtPrice &&
@@ -37,18 +44,12 @@ export function ProductCard({ product }: ProductCardProps) {
     <Card className="group overflow-hidden border-border hover:border-primary/30 transition-all duration-200 hover:shadow-md">
       {/* Image */}
       <div className="relative aspect-square bg-muted overflow-hidden">
-        <Link href={`/marketplace/${product.id}`}>
-          {imageUrl ? (
-            <img
-              src={imageUrl}
-              alt={product.name}
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-muted-foreground/30">
-              <ShoppingCart className="size-12" />
-            </div>
-          )}
+        <Link href={`/marketplace/${product.id}`} className="block w-full h-full">
+          <ProductImage
+            src={imageUrl}
+            alt={product.name}
+            className="transition-transform duration-300 group-hover:scale-105"
+          />
         </Link>
 
         {/* Badges */}
@@ -93,11 +94,11 @@ export function ProductCard({ product }: ProductCardProps) {
         <div className="flex items-center justify-between mt-auto">
           <div className="flex items-baseline gap-2">
             <span className="font-semibold text-foreground">
-              ${parseFloat(product.price).toFixed(2)}
+              {formatConvertedPrice(product.price, productCurrency, viewerCurrency)}
             </span>
             {hasDiscount && (
               <span className="text-xs text-muted-foreground line-through">
-                ${parseFloat(product.compareAtPrice!).toFixed(2)}
+                {formatConvertedPrice(product.compareAtPrice!, productCurrency, viewerCurrency)}
               </span>
             )}
           </div>

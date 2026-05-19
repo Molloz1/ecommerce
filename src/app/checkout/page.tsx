@@ -1,7 +1,10 @@
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth-session";
 import { db } from "@/db";
-import { cart, cartItem, product, buyer } from "@/dbs/schema";
+import { cart, cartItem, product, buyer, supplier } from "@/dbs/schema";
+import { stripeMinimumError } from "@/lib/currency";
+import { formatUserPriceWithNote } from "@/lib/display-currency";
+import { getUserPreferredCurrency } from "@/lib/user-currency";
+import { buildStripeLineItems } from "@/lib/checkout-pricing";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Navbar } from "@/components/shared/navbar";
@@ -13,8 +16,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
 export default async function CheckoutPage() {
-  const session = await auth.api.getSession({ headers: await headers() }).catch(() => null);
-  if (!session) redirect("/signin");
+  const session = await requireAuth("/checkout");
 
   const [buyerProfile] = await db
     .select({ id: buyer.id, stripeCustomerId: buyer.stripeCustomerId })
@@ -42,20 +44,25 @@ export default async function CheckoutPage() {
       thumbnailUrl: product.thumbnailUrl,
       price: product.price,
       stock: product.stock,
+      storeCurrency: supplier.currency,
     })
     .from(cartItem)
     .leftJoin(product, eq(cartItem.productId, product.id))
+    .leftJoin(supplier, eq(product.supplierId, supplier.id))
     .where(eq(cartItem.cartId, cartRecord.id));
 
   if (items.length === 0) redirect("/cart");
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + parseFloat(item.unitPrice ?? item.price ?? "0") * item.quantity,
-    0
-  );
-  const shipping = subtotal > 100 ? 0 : 9.99;
-  const tax = subtotal * 0.08;
-  const total = subtotal + shipping + tax;
+  const storeCurrency = (items[0]?.storeCurrency ?? "USD").toUpperCase();
+  const viewerCurrency = await getUserPreferredCurrency(session.user.id);
+  const pricing = buildStripeLineItems(items, storeCurrency.toLowerCase());
+
+  const fmt = (amount: number) =>
+    formatUserPriceWithNote(amount, storeCurrency, viewerCurrency);
+  const { subtotal, shipping, tax, total } = pricing;
+  const minimumError = pricing.meetsMinimum
+    ? null
+    : stripeMinimumError(storeCurrency);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -82,6 +89,8 @@ export default async function CheckoutPage() {
               subtotal={subtotal}
               shipping={shipping}
               tax={tax}
+              currency={storeCurrency}
+              minimumError={minimumError}
             />
           </div>
 
@@ -105,8 +114,12 @@ export default async function CheckoutPage() {
                         </div>
                       </div>
                       <p className="flex-1 text-sm line-clamp-1">{item.productName}</p>
-                      <p className="text-sm font-medium">
-                        ${(parseFloat(item.unitPrice ?? item.price ?? "0") * item.quantity).toFixed(2)}
+                      <p className="text-sm font-medium text-right">
+                        {
+                          fmt(
+                            parseFloat(item.price ?? item.unitPrice ?? "0") * item.quantity
+                          ).display
+                        }
                       </p>
                     </div>
                   ))}
@@ -117,15 +130,21 @@ export default async function CheckoutPage() {
                 <div className="space-y-1.5 text-sm">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Subtotal</span>
-                    <span>${subtotal.toFixed(2)}</span>
+                    <span>{fmt(subtotal).display}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Shipping</span>
-                    <span>{shipping === 0 ? <span className="text-primary">Free</span> : `$${shipping.toFixed(2)}`}</span>
+                    <span>
+                      {shipping === 0 ? (
+                        <span className="text-primary">Free</span>
+                      ) : (
+                        fmt(shipping).display
+                      )}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Tax</span>
-                    <span>${tax.toFixed(2)}</span>
+                    <span>{fmt(tax).display}</span>
                   </div>
                 </div>
 
@@ -133,8 +152,18 @@ export default async function CheckoutPage() {
 
                 <div className="flex justify-between font-semibold">
                   <span>Total</span>
-                  <span>${total.toFixed(2)}</span>
+                  <span>{fmt(total).display}</span>
                 </div>
+
+                <p className="text-xs text-muted-foreground">
+                  Payment is processed in {storeCurrency}.
+                  {viewerCurrency.toUpperCase() !== storeCurrency &&
+                    ` Approximate display in ${viewerCurrency.toUpperCase()}.`}
+                </p>
+
+                {minimumError && (
+                  <p className="text-xs text-destructive">{minimumError}</p>
+                )}
 
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <ShieldCheck className="size-3.5 text-primary" />

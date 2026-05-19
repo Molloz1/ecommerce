@@ -85,9 +85,13 @@ export function TwoFactorForm() {
           return
         }
 
-        // ✅ Full page reload so Next.js re-reads the upgraded session cookie.
-        // router.push() does client-side navigation and misses the new cookie,
-        // leaving the user stuck in the "twoFactorPending" state forever.
+        // Mark this session as 2FA-verified (magic link / OAuth skip Better Auth's 2FA hook).
+        await fetch("/api/auth/2fa-verified", {
+          method: "POST",
+          credentials: "include",
+        })
+
+        // Full page reload so Next.js re-reads session + verified cookie.
         window.location.href = callbackURL
       } catch {
         setError("Something went wrong. Please try again.")

@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import { updateOrderItemStatus } from "@/app/dashboard/orders/actions";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 
 const STATUSES = ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"];
 
@@ -20,11 +21,15 @@ interface UpdateOrderStatusButtonProps {
 
 export function UpdateOrderStatusButton({ orderItemId, currentStatus }: UpdateOrderStatusButtonProps) {
   const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState(currentStatus);
+  const router = useRouter();
 
   const handleChange = async (newStatus: string) => {
     setLoading(true);
     try {
       await updateOrderItemStatus(orderItemId, newStatus);
+      setStatus(newStatus);
+      router.refresh();
       toast.success(`Status updated to ${newStatus}`);
     } catch {
       toast.error("Failed to update status");
@@ -34,7 +39,7 @@ export function UpdateOrderStatusButton({ orderItemId, currentStatus }: UpdateOr
   };
 
   return (
-    <Select defaultValue={currentStatus} onValueChange={handleChange} disabled={loading}>
+    <Select value={status} onValueChange={handleChange} disabled={loading}>
       <SelectTrigger className="w-36 h-8 text-xs">
         <SelectValue />
       </SelectTrigger>

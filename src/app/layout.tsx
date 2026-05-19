@@ -4,6 +4,8 @@ import "./globals.css"
 import { cn } from "@/lib/utils"
 import { Toaster } from "@/components/ui/sonner"
 import { ThemeProvider } from "@/components/shared/theme-provider"
+import { Suspense } from "react"
+import { TwoFactorRedirect } from "@/components/auth/two-factor-redirect"
 
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" })
@@ -26,6 +28,9 @@ export default function RootLayout({
           attribute="class" matches your CSS: @custom-variant dark (&:is(.dark *))
         */}
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
+          <Suspense fallback={null}>
+            <TwoFactorRedirect />
+          </Suspense>
           {children}
           <Toaster richColors position="bottom-right" />
         </ThemeProvider>

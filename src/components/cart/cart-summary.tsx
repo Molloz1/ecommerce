@@ -8,18 +8,38 @@ import { clearCart } from "@/app/cart/actions";
 import { toast } from "sonner";
 import { Loader2, ShieldCheck, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { formatUserPriceWithNote } from "@/lib/display-currency";
+import { estimateShipping, estimateTax } from "@/lib/cart-totals";
+import { roundMajorAmount } from "@/lib/currency";
 
 interface CartSummaryProps {
   subtotal: number;
+  currency?: string;
+  viewerCurrency?: string;
   cartId?: string;
   itemCount: number;
 }
 
-export function CartSummary({ subtotal, cartId, itemCount }: CartSummaryProps) {
+function line(
+  amount: number,
+  from: string,
+  to: string
+) {
+  return formatUserPriceWithNote(amount, from, to);
+}
+
+export function CartSummary({
+  subtotal,
+  currency = "USD",
+  viewerCurrency = currency,
+  cartId,
+  itemCount,
+}: CartSummaryProps) {
   const [clearing, setClearing] = useState(false);
   const router = useRouter();
-  const shipping = subtotal > 100 ? 0 : 9.99;
-  const tax = subtotal * 0.08;
+  const code = currency.toLowerCase();
+  const shipping = roundMajorAmount(estimateShipping(subtotal, code), code);
+  const tax = roundMajorAmount(estimateTax(subtotal), code);
   const total = subtotal + shipping + tax;
 
   const handleClear = async () => {
@@ -42,15 +62,21 @@ export function CartSummary({ subtotal, cartId, itemCount }: CartSummaryProps) {
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-muted-foreground">Subtotal ({itemCount} items)</span>
-            <span>${subtotal.toFixed(2)}</span>
+            <span>{line(subtotal, currency, viewerCurrency).display}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground">Shipping</span>
-            <span>{shipping === 0 ? <span className="text-primary">Free</span> : `$${shipping.toFixed(2)}`}</span>
+            <span>
+              {shipping === 0 ? (
+                <span className="text-primary">Free</span>
+              ) : (
+                line(shipping, currency, viewerCurrency).display
+              )}
+            </span>
           </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground">Tax (8%)</span>
-            <span>${tax.toFixed(2)}</span>
+            <span>{line(tax, currency, viewerCurrency).display}</span>
           </div>
         </div>
 
@@ -58,12 +84,12 @@ export function CartSummary({ subtotal, cartId, itemCount }: CartSummaryProps) {
 
         <div className="flex justify-between font-semibold">
           <span>Total</span>
-          <span>${total.toFixed(2)}</span>
+          <span>{line(total, currency, viewerCurrency).display}</span>
         </div>
 
-        {subtotal > 0 && subtotal < 100 && (
+        {viewerCurrency.toUpperCase() !== currency.toUpperCase() && (
           <p className="text-xs text-muted-foreground">
-            Add ${(100 - subtotal).toFixed(2)} more for free shipping
+            You will be charged in {currency.toUpperCase()} at checkout.
           </p>
         )}
 

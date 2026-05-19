@@ -9,6 +9,10 @@ import { AddToCartButton } from "@/components/cart/add-to-cart-button";
 import { ProductImages } from "@/components/marketplace/product-images";
 import { ReviewList } from "@/components/marketplace/review-list";
 import Link from "next/link";
+import { formatConvertedPrice } from "@/lib/exchange-rates";
+import { getUserPreferredCurrency } from "@/lib/user-currency";
+import { auth } from "@/lib/auth";
+import { headers } from "next/headers";
 
 export default async function ProductPage({
   params,
@@ -37,6 +41,7 @@ export default async function ProductPage({
       storeName: supplier.storeName,
       storeDescription: supplier.storeDescription,
       supplierRating: supplier.rating,
+      currency: supplier.currency,
     })
     .from(product)
     .leftJoin(supplier, eq(product.supplierId, supplier.id))
@@ -63,6 +68,14 @@ export default async function ProductPage({
     .leftJoin(user, eq(buyer.userId, user.id))
     .where(eq(review.productId, id))
     .limit(20);
+
+  const productCurrency = productData.currency ?? "USD";
+  const session = await auth.api
+    .getSession({ headers: await headers() })
+    .catch(() => null);
+  const displayCurrency = session?.user
+    ? await getUserPreferredCurrency(session.user.id)
+    : productCurrency;
 
   const hasDiscount =
     productData.compareAtPrice &&
@@ -135,10 +148,17 @@ export default async function ProductPage({
 
           {/* Price */}
           <div className="flex items-baseline gap-3">
-            <span className="text-3xl font-bold">${parseFloat(productData.price).toFixed(2)}</span>
+            <span className="text-3xl font-bold">
+              {formatConvertedPrice(productData.price, productCurrency, displayCurrency)}
+            </span>
+            {displayCurrency !== productCurrency && (
+              <span className="text-xs text-muted-foreground">
+                Listed in {productCurrency}
+              </span>
+            )}
             {hasDiscount && (
               <span className="text-lg text-muted-foreground line-through">
-                ${parseFloat(productData.compareAtPrice!).toFixed(2)}
+                {formatConvertedPrice(productData.compareAtPrice!, productCurrency, displayCurrency)}
               </span>
             )}
             {hasDiscount && (

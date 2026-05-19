@@ -20,6 +20,7 @@ import {
 import { createProduct, updateProduct } from "@/app/dashboard/products/actions"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { getMinimumListPrice, minimumLabel, INTEGER_MAJOR_CURRENCIES } from "@/lib/currency"
 
 const CATEGORIES = [
   "electronics", "clothing", "food", "home", "beauty",
@@ -34,6 +35,8 @@ interface UploadedImage {
 }
 
 interface ProductFormProps {
+  /** Seller currency from onboarding (e.g. UGX, USD). */
+  currency?: string
   product?: {
     id: string
     name: string
@@ -51,7 +54,10 @@ interface ProductFormProps {
   }
 }
 
-export function ProductForm({ product }: ProductFormProps) {
+export function ProductForm({ product, currency = "USD" }: ProductFormProps) {
+  const code = currency.toLowerCase()
+  const isZeroDecimal = INTEGER_MAJOR_CURRENCIES.has(code)
+  const minPrice = getMinimumListPrice(currency)
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(false)
@@ -192,11 +198,23 @@ export function ProductForm({ product }: ProductFormProps) {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="price">Price (USD) *</Label>
-                  <Input id="price" name="price" type="number" step="0.01" min="0" defaultValue={product?.price} required placeholder="0.00" />
+                  <Label htmlFor="price">Price ({currency}) *</Label>
+                  <Input
+                    id="price"
+                    name="price"
+                    type="number"
+                    step={isZeroDecimal ? "1" : "0.01"}
+                    min={minPrice}
+                    defaultValue={product?.price}
+                    required
+                    placeholder={String(minPrice)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {currency} from onboarding. Minimum {minimumLabel(currency)} (~$0.50 USD) so buyers can pay by card.
+                  </p>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="compareAtPrice">Compare at price</Label>
+                  <Label htmlFor="compareAtPrice">Compare at ({currency})</Label>
                   <Input id="compareAtPrice" name="compareAtPrice" type="number" step="0.01" min="0" defaultValue={product?.compareAtPrice ?? ""} placeholder="0.00" />
                 </div>
               </div>

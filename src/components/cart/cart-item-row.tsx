@@ -7,8 +7,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { removeFromCart, updateCartItemQuantity } from "@/app/cart/actions";
 import { toast } from "sonner";
 import Link from "next/link";
+import { formatUserPriceWithNote } from "@/lib/display-currency";
 
 interface CartItemRowProps {
+  currency?: string;
+  viewerCurrency?: string;
   item: {
     id: string;
     quantity: number;
@@ -21,9 +24,15 @@ interface CartItemRowProps {
   };
 }
 
-export function CartItemRow({ item }: CartItemRowProps) {
+export function CartItemRow({
+  item,
+  currency = "USD",
+  viewerCurrency = currency,
+}: CartItemRowProps) {
   const [loading, setLoading] = useState(false);
   const price = parseFloat(item.unitPrice ?? item.price ?? "0");
+  const unit = formatUserPriceWithNote(price, currency, viewerCurrency);
+  const line = formatUserPriceWithNote(price * item.quantity, currency, viewerCurrency);
 
   const update = async (newQty: number) => {
     setLoading(true);
@@ -70,7 +79,12 @@ export function CartItemRow({ item }: CartItemRowProps) {
                 {item.productName}
               </p>
             </Link>
-            <p className="text-sm text-muted-foreground mt-0.5">${price.toFixed(2)} each</p>
+            <p className="text-sm text-muted-foreground mt-0.5">
+              {unit.display} each
+              {unit.note && (
+                <span className="block text-[10px]">{unit.note}</span>
+              )}
+            </p>
 
             <div className="flex items-center justify-between mt-3">
               {/* Quantity controls */}
@@ -98,7 +112,14 @@ export function CartItemRow({ item }: CartItemRowProps) {
 
               {/* Total + remove */}
               <div className="flex items-center gap-3">
-                <span className="font-semibold text-sm">${(price * item.quantity).toFixed(2)}</span>
+                <span className="font-semibold text-sm text-right">
+                  {line.display}
+                  {line.note && (
+                    <span className="block text-[10px] font-normal text-muted-foreground">
+                      {line.note}
+                    </span>
+                  )}
+                </span>
                 <Button
                   variant="ghost"
                   size="icon"

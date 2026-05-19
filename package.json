@@ -7,8 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "drizzle:push": "drizzle-kit push",
-    "drizzle:studio": "drizzle-kit studio"
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio",
+    "qdrant:reindex": "bun run scripts/reindex-qdrant.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",

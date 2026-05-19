@@ -7,6 +7,7 @@ import {
 } from "@/dbs/schema"
 import { eq } from "drizzle-orm"
 import Stripe from "stripe"
+import { fromStripeAmount } from "@/lib/currency"
 
 // Platform commission rate: 10% of each item's total
 const PLATFORM_COMMISSION = 0.1
@@ -32,13 +33,21 @@ async function fulfillSession(session: Stripe.Checkout.Session) {
     return { ok: true, orderId: existing.id }
   }
 
-  const total = (session.amount_total ?? 0) / 100
-  const subtotal = (session.amount_subtotal ?? 0) / 100
-  const shippingCost = (session.shipping_cost?.amount_total ?? 0) / 100
-  const tax = Math.max(0, total - subtotal - shippingCost)
   const currency = (session.currency ?? meta.currency ?? "usd").toUpperCase()
+  const currencyLower = currency.toLowerCase()
 
-  const addr = session.shipping_details?.address
+  const total = fromStripeAmount(session.amount_total ?? 0, currencyLower)
+  const subtotal = meta.subtotal
+    ? parseFloat(meta.subtotal)
+    : fromStripeAmount(session.amount_subtotal ?? 0, currencyLower)
+  const shippingCost = meta.shipping
+    ? parseFloat(meta.shipping)
+    : fromStripeAmount(session.shipping_cost?.amount_total ?? 0, currencyLower)
+  const tax = meta.tax
+    ? parseFloat(meta.tax)
+    : Math.max(0, total - subtotal - shippingCost)
+
+  const addr = session.customer_details?.address
   const shippingAddress = {
     line1:      addr?.line1      ?? meta.shippingLine1      ?? "",
     line2:      addr?.line2      ?? meta.shippingLine2      ?? "",

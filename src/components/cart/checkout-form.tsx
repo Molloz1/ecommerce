@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Loader2, MapPin, CreditCard, ShieldCheck, AlertCircle } from "lucide-react"
+import { formatPrice } from "@/lib/currency"
 
 interface CheckoutFormProps {
   buyerId: string
@@ -15,10 +16,14 @@ interface CheckoutFormProps {
   subtotal: number
   shipping: number
   tax: number
+  currency?: string
+  minimumError?: string | null
 }
 
 export function CheckoutForm({
   buyerId, cartId, items, total, subtotal, shipping, tax,
+  currency = "USD",
+  minimumError,
 }: CheckoutFormProps) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
@@ -136,11 +141,18 @@ export function CheckoutForm({
         </div>
       )}
 
-      <Button type="submit" disabled={loading} className="w-full" size="lg">
+      {minimumError && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
+          <AlertCircle className="size-4 text-destructive shrink-0 mt-0.5" />
+          <p className="text-sm text-destructive leading-snug">{minimumError}</p>
+        </div>
+      )}
+
+      <Button type="submit" disabled={loading || !!minimumError} className="w-full" size="lg">
         {loading ? (
           <><Loader2 className="size-4 animate-spin mr-2" />Opening Stripe checkout…</>
         ) : (
-          <>Continue to Payment · {total.toFixed(2)}</>
+          <>Continue to Payment · {formatPrice(total, currency)}</>
         )}
       </Button>
     </form>

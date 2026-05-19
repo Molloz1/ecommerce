@@ -1,8 +1,8 @@
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth-session";
 import { db } from "@/db";
-import { supplier, product, order, orderItem, supplierPayout } from "@/dbs/schema";
-import { eq, count, sum, desc } from "drizzle-orm";
+import { supplier, product, orderItem, supplierPayout, payment } from "@/dbs/schema";
+import { eq, count, desc, and } from "drizzle-orm";
+import { formatPrice } from "@/lib/currency";
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,8 +12,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 export default async function DashboardPage() {
-  const session = await auth.api.getSession({ headers: await headers() }).catch(() => null);
-  if (!session) redirect("/signin");
+  const session = await requireAuth("/dashboard");
 
   const [supplierProfile] = await db
     .select()
@@ -32,7 +31,46 @@ export default async function DashboardPage() {
   const [activeProductStats] = await db
     .select({ total: count() })
     .from(product)
+    .where(
+      and(
+        eq(product.supplierId, supplierProfile.id),
+        eq(product.isActive, true),
+      ),
+    );
+
+  const currency = supplierProfile.currency ?? "USD";
+
+  // Total earnings from paid orders only
+  const supplierOrderItems = await db
+    .select({
+      orderId: orderItem.orderId,
+      supplierEarnings: orderItem.supplierEarnings,
+      totalPrice: orderItem.totalPrice,
+    })
+    .from(orderItem)
+    .innerJoin(product, eq(orderItem.productId, product.id))
     .where(eq(product.supplierId, supplierProfile.id));
+
+  const orderIds = [...new Set(supplierOrderItems.map((i) => i.orderId))];
+  const paidOrderIds = new Set<string>();
+
+  for (const oid of orderIds) {
+    const [pmt] = await db
+      .select({ status: payment.status })
+      .from(payment)
+      .where(eq(payment.orderId, oid))
+      .orderBy(desc(payment.createdAt))
+      .limit(1);
+    if (pmt?.status === "succeeded") paidOrderIds.add(oid);
+  }
+
+  const totalPaidEarnings = supplierOrderItems
+    .filter((i) => paidOrderIds.has(i.orderId))
+    .reduce(
+      (sum, i) =>
+        sum + parseFloat(i.supplierEarnings ?? i.totalPrice ?? "0"),
+      0,
+    );
 
   // Recent products
   const recentProducts = await db
@@ -58,7 +96,9 @@ export default async function DashboardPage() {
     .orderBy(desc(supplierPayout.createdAt))
     .limit(5);
 
-  const totalEarnings = recentPayouts.reduce((sum, p) => sum + parseFloat(p.amount), 0);
+  const pendingPayoutTotal = recentPayouts
+    .filter((p) => p.status === "pending")
+    .reduce((sum, p) => sum + parseFloat(p.amount), 0);
 
   const stats = [
     {
@@ -75,15 +115,15 @@ export default async function DashboardPage() {
     },
     {
       label: "Total Earnings",
-      value: `$${totalEarnings.toFixed(2)}`,
+      value: formatPrice(totalPaidEarnings, currency),
       icon: DollarSign,
-      description: "From payouts",
+      description: "From paid orders",
     },
     {
       label: "Pending Payouts",
-      value: recentPayouts.filter((p) => p.status === "pending").length,
+      value: formatPrice(pendingPayoutTotal, currency),
       icon: ShoppingBag,
-      description: "Awaiting transfer",
+      description: `${recentPayouts.filter((p) => p.status === "pending").length} awaiting transfer`,
     },
   ];
 
@@ -165,7 +205,7 @@ export default async function DashboardPage() {
                     <p className="text-xs text-muted-foreground capitalize">{p.category ?? "—"}</p>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <p className="text-sm font-semibold">${parseFloat(p.price).toFixed(2)}</p>
+                    <p className="text-sm font-semibold">{formatPrice(p.price, currency)}</p>
                     <p className="text-xs text-muted-foreground">{p.stock} in stock</p>
                   </div>
                   <Badge

@@ -1,5 +1,4 @@
-import { headers } from "next/headers"
-import { auth } from "@/lib/auth"
+import { requireAuth } from "@/lib/auth-session"
 import { db } from "@/db"
 import {
   supplier, orderItem, order,
@@ -31,10 +30,7 @@ const PAYMENT_STATUS_COLOR: Record<string, string> = {
 }
 
 export default async function DashboardOrdersPage() {
-  const session = await auth.api
-    .getSession({ headers: await headers() })
-    .catch(() => null)
-  if (!session) redirect("/signin")
+  const session = await requireAuth("/dashboard/orders")
 
   const [supplierProfile] = await db
     .select({ id: supplier.id, currency: supplier.currency })
@@ -89,7 +85,11 @@ export default async function DashboardOrdersPage() {
     if (pmt) paymentMap.set(oid, pmt.status)
   }
 
-  const totalEarnings = items.reduce(
+  const paidItems = items.filter(
+    (i) => paymentMap.get(i.orderId) === "succeeded"
+  )
+
+  const paidEarnings = paidItems.reduce(
     (s, i) => s + parseFloat(i.supplierEarnings ?? i.totalPrice ?? "0"),
     0
   )
@@ -100,27 +100,26 @@ export default async function DashboardOrdersPage() {
         <div>
           <h1 className="text-2xl font-semibold">Orders</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {items.length} item{items.length !== 1 ? "s" : ""} to fulfil ·
-            Total earnings:{" "}
+            {paidItems.length} paid order{paidItems.length !== 1 ? "s" : ""} ·
+            Earnings from paid orders:{" "}
             <span className="text-primary font-semibold">
-              {formatPrice(totalEarnings, currency)}
+              {formatPrice(paidEarnings, currency)}
             </span>
           </p>
         </div>
       </div>
 
-      {items.length === 0 ? (
+      {paidItems.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-24 text-center border border-dashed border-border rounded-xl">
           <ShoppingBag className="size-12 text-muted-foreground/20 mb-4" />
-          <h2 className="text-lg font-medium mb-1">No orders yet</h2>
+          <h2 className="text-lg font-medium mb-1">No paid orders yet</h2>
           <p className="text-sm text-muted-foreground">
-            Orders will appear here once customers buy your products and
-            complete payment.
+            Paid orders will appear here once customers complete checkout.
           </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {items.map((item) => {
+          {paidItems.map((item) => {
             const paymentStatus = paymentMap.get(item.orderId) ?? "pending"
             const earnings = parseFloat(
               item.supplierEarnings ?? item.totalPrice ?? "0"

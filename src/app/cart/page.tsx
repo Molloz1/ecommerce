@@ -1,19 +1,17 @@
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth-session";
 import { db } from "@/db";
-import { cart, cartItem, product, buyer } from "@/dbs/schema";
+import { cart, cartItem, product, buyer, supplier } from "@/dbs/schema";
 import { eq } from "drizzle-orm";
-import { redirect } from "next/navigation";
 import { Navbar } from "@/components/shared/navbar";
 import { CartItemRow } from "@/components/cart/cart-item-row";
 import { CartSummary } from "@/components/cart/cart-summary";
 import { ShoppingCart, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { getUserPreferredCurrency } from "@/lib/user-currency";
 
 export default async function CartPage() {
-  const session = await auth.api.getSession({ headers: await headers() }).catch(() => null);
-  if (!session) redirect("/signin");
+  const session = await requireAuth("/cart");
 
   const [buyerProfile] = await db
     .select({ id: buyer.id })
@@ -44,9 +42,11 @@ export default async function CartPage() {
           thumbnailUrl: product.thumbnailUrl,
           stock: product.stock,
           price: product.price,
+          currency: supplier.currency,
         })
         .from(cartItem)
         .leftJoin(product, eq(cartItem.productId, product.id))
+        .leftJoin(supplier, eq(product.supplierId, supplier.id))
         .where(eq(cartItem.cartId, c.id));
     }
   }
@@ -54,6 +54,9 @@ export default async function CartPage() {
   const subtotal = cartItems.reduce((sum, item) => {
     return sum + parseFloat(item.unitPrice ?? item.price ?? "0") * item.quantity;
   }, 0);
+
+  const storeCurrency = cartItems[0]?.currency ?? "USD";
+  const viewerCurrency = await getUserPreferredCurrency(session.user.id);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -87,7 +90,7 @@ export default async function CartPage() {
             {/* Items */}
             <div className="lg:col-span-2 space-y-3">
               {cartItems.map((item) => (
-                <CartItemRow key={item.id} item={item} />
+                <CartItemRow key={item.id} item={item} currency={item.currency ?? displayCurrency} />
               ))}
             </div>
 
@@ -95,6 +98,8 @@ export default async function CartPage() {
             <div>
               <CartSummary
                 subtotal={subtotal}
+                currency={storeCurrency}
+                viewerCurrency={viewerCurrency}
                 cartId={cartRecord?.id}
                 itemCount={cartItems.length}
               />

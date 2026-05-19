@@ -138,7 +138,10 @@ export function TwoFactorSection({ isEnabled: initialEnabled }: TwoFactorSection
     toast.success("Backup codes copied")
   }
 
-  const closeDialog = () => {
+  const closeDialog = async () => {
+    if (enabled) {
+      await fetch("/api/auth/2fa-verified", { method: "POST", credentials: "include" })
+    }
     setOpen(false)
     setStep("qr")
     setCode("")

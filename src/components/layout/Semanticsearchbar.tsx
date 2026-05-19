@@ -55,12 +55,20 @@ export function SemanticSearchBar({ defaultValue = "", placeholder = "Search any
       const res = await fetch("/api/search/image", { method: "POST", body: form });
       const data = await res.json();
 
-      // Pass result IDs to the marketplace page via query param
-      // Your marketplace page should read `imageResults` and display them
-      const ids = (data.results as { id: string }[]).map((r) => r.id).join(",");
+      if (!res.ok) {
+        throw new Error(data.error ?? "Image search failed");
+      }
+
+      const results = (data.results as { id: string }[]) ?? [];
+      if (results.length === 0) {
+        router.push("/marketplace?mode=image");
+        return;
+      }
+
+      const ids = results.map((r) => r.id).join(",");
       router.push(`/marketplace?imageResults=${ids}&mode=image`);
-    } catch {
-      alert("Image search failed. Please try again.");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Image search failed. Please try again.");
     } finally {
       setIsImageSearching(false);
     }

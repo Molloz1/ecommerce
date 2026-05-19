@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { needs2FAChallenge } from "@/lib/two-factor-guard"
 
 const AUTH_REQUIRED = ["/dashboard", "/cart", "/checkout", "/orders", "/account"]
 
@@ -6,6 +7,7 @@ const PUBLIC_PATHS = [
   "/signin",
   "/two-factor", // MUST be public — prevents redirect loop
   "/onboarding",
+  "/auth/check-2fa",
   "/api/",
   "/_next/",
   "/favicon.ico",
@@ -44,17 +46,18 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next()
   }
 
+  const cookieHeader = req.headers.get("cookie") ?? ""
   const user = session?.user
-  const twoFactorPending =
-    session?.session?.twoFactorPending === true ||
-    session?.twoFactorPending === true
+  const mustVerify2FA =
+    user &&
+    needs2FAChallenge(session, cookieHeader)
 
-  // ── 2FA pending → force to /two-factor ───────────────────────────────────
-  // Checked BEFORE auth guard so a 2FA-pending user on a protected route
-  // goes to /two-factor, not back to /signin
-  if (user && twoFactorPending) {
+  // ── 2FA required → force to /two-factor ───────────────────────────────────
+  if (mustVerify2FA && !pathname.startsWith("/two-factor")) {
     const dest = new URL("/two-factor", req.url)
-    dest.searchParams.set("callbackURL", pathname)
+    const callback =
+      pathname + (req.nextUrl.search ? req.nextUrl.search : "")
+    dest.searchParams.set("callbackURL", callback || "/dashboard")
     return NextResponse.redirect(dest)
   }
 

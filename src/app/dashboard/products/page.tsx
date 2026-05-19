@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Plus, Package, Edit, Eye } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { formatPrice, meetsStripeMinimumForPrice } from "@/lib/currency";
 import { DeleteProductButton } from "@/components/dashboard/delete-product-button";
 
 export default async function ProductsPage() {
@@ -17,10 +18,12 @@ export default async function ProductsPage() {
   if (!session) redirect("/signin");
 
   const [supplierProfile] = await db
-    .select({ id: supplier.id })
+    .select({ id: supplier.id, currency: supplier.currency })
     .from(supplier)
     .where(eq(supplier.userId, session.user.id))
     .limit(1);
+
+  const currency = supplierProfile?.currency ?? "USD";
 
   if (!supplierProfile) redirect("/onboarding");
 
@@ -35,7 +38,9 @@ export default async function ProductsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Products</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{products.length} product{products.length !== 1 ? "s" : ""} in your store</p>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            {products.length} product{products.length !== 1 ? "s" : ""} · prices in {currency}
+          </p>
         </div>
         <Button asChild>
           <Link href="/dashboard/products/new">
@@ -92,7 +97,12 @@ export default async function ProductsPage() {
                   </div>
 
                   <div className="flex items-center gap-2 flex-shrink-0">
-                    <p className="font-semibold">${parseFloat(p.price).toFixed(2)}</p>
+                    <div className="text-right">
+                      <p className="font-semibold">{formatPrice(p.price, currency)}</p>
+                      {!meetsStripeMinimumForPrice(p.price, currency) && (
+                        <p className="text-[10px] text-destructive">Below checkout minimum</p>
+                      )}
+                    </div>
                     <Button variant="ghost" size="icon" className="size-8" asChild>
                       <Link href={`/marketplace/${p.id}`}><Eye className="size-3.5" /></Link>
                     </Button>
